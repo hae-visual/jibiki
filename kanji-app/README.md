@@ -23,6 +23,16 @@ Everything works the same as on the computer: handwriting lookup with your finge
 
 Run `server.py --local-only` to accept connections from this computer only.
 
+### Kanji widget
+
+iPhone widgets only come from App Store apps, so the widget runs in [Scriptable](https://scriptable.app) (free). It shows one Kanji Look and Learn character that is due for review or coming up next among your new cards, with its Sino-Vietnamese reading, meaning, readings and mnemonic. Tapping it opens that character's card in Jibiki. It changes about every 30 minutes, whenever iOS refreshes it.
+
+1. On the iPhone, open `http://<computer>:8780/widget.html` and tap "Sao chép code". The server fills in the address the phone used, in the code from [`tools/widget-kanji.js`](tools/widget-kanji.js).
+2. In Scriptable, tap ＋, paste, and name the script `Jibiki`.
+3. Add a Scriptable widget (small, medium, large or lock screen) and choose the `Jibiki` script in its settings.
+
+The server's `/api/widget` (`widget.py`) picks the character from Anki: half the time from the due and learning cards, half from the next 40 new cards in book order. It reads the list from Anki at most every 20 minutes and keeps a copy in `_build/widget.json`, so the widget still shows a character while Anki is closed. When the computer can't be reached, the widget shows the last character with a note.
+
 ## Grammar tests: grading handwritten answers
 
 The translation part of each Minna grammar test is written on paper, photographed and uploaded. The server sends the photos and the questions to Claude (`cham_ngu_phap.py`, model Claude Opus 5.5), which reads each numbered answer, marks it right, nearly right or wrong, explains the mistake in Vietnamese and gives a corrected sentence. This needs:

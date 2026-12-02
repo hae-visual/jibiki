@@ -8,6 +8,7 @@
 - /api/dong-gop (POST): ghi một dòng vào repo nhật ký học (nhat-ky/), commit và push để tích một ô contribution trên GitHub
 - /api/cham-ngu-phap (POST): gửi ảnh bài dịch viết tay của đề ngữ pháp Minna cho Claude chấm (cần ANTHROPIC_API_KEY)
 - /api/anki (POST): chuyển lệnh của app tới AnkiConnect trên máy, để cả điện thoại cũng học được với Anki
+- /api/widget: một chữ kanji cần ôn hoặc sắp học, cho widget iPhone (widget.py); /widget-kanji.js: code widget
 Server nhận kết nối từ chính máy và từ các thiết bị trong mạng Tailscale của bạn (địa chỉ 100.64.0.0/10),
 không nhận từ mạng Wi-Fi/LAN. Chạy với --local-only để chỉ nhận từ chính máy.
 Cách dùng: py server.py   (hoặc bấm đúp start.bat)
@@ -283,6 +284,14 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         path = urllib.parse.unquote(urllib.parse.urlparse(self.path).path)
         if path == "/api/dich":
             return self.translate()
+        if path == "/widget-kanji.js":
+            # Code widget Scriptable, điền sẵn địa chỉ mà điện thoại đang dùng để mở Jibiki (đã qua host_ok).
+            code = open(os.path.join(HERE, "tools", "widget-kanji.js"), encoding="utf-8").read()
+            code = code.replace('"__JIBIKI__"', json.dumps("http://" + (self.headers.get("Host") or f"localhost:{PORT}")))
+            return self.send_body(200, code, "text/plain; charset=utf-8")
+        if path == "/api/widget":
+            import widget
+            return self.send_body(200, json.dumps(widget.mot_chu(), ensure_ascii=False), "application/json; charset=utf-8")
         if path.startswith("/api/notes"):
             return self.notes_get(path)
         if path.startswith("/media/"):
