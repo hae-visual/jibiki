@@ -49,6 +49,7 @@ function wNho(w, d) {
   const top = w.addStack();
   them(top, nhan(d), Font.boldSystemFont(10), C.ai);
   top.addSpacer();
+  them(top, `${d.so_on} ôn`, Font.mediumSystemFont(10), C.mo);   // số chữ còn phải ôn
   w.addSpacer();
   const k = w.addStack(); k.addSpacer(); them(k, d.kanji, MINCHO(58), C.chu); k.addSpacer();
   const hv = w.addStack(); hv.addSpacer(); them(hv, d.hv, Font.boldSystemFont(14), C.shu, { lines: 1, scale: 0.6 }); hv.addSpacer();
@@ -63,6 +64,12 @@ function wVua(w, d, lon) {
   trai.size = new Size(lon ? 120 : 96, 0);
   trai.layoutVertically();
   const k = trai.addStack(); k.addSpacer(); them(k, d.kanji, MINCHO(lon ? 84 : 66), C.chu); k.addSpacer();
+  if (!lon) {  // cỡ lớn có dòng đếm riêng ở cuối
+    trai.addSpacer(4);
+    const dem = trai.addStack(); dem.addSpacer();
+    them(dem, `Còn ${d.so_on} chữ cần ôn`, Font.mediumSystemFont(10), C.mo, { lines: 1, scale: 0.7 });
+    dem.addSpacer();
+  }
   row.addSpacer(12);
   const phai = row.addStack();
   phai.layoutVertically();

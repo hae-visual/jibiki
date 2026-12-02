@@ -3,7 +3,7 @@ Kanji Look and Learn đang cần ôn (đến hạn hoặc đang học) hoặc s�
 
 Danh sách chữ lấy từ Anki qua AnkiConnect, làm mới tối đa mỗi 20 phút (đọc ~900 thẻ mất vài giây), và lưu một bản
 vào _build/widget.json để Anki đóng thì widget vẫn có chữ (đánh dấu là dữ liệu cũ)."""
-import json, os, random, re, threading, time, urllib.request
+import html, json, os, random, re, threading, time, urllib.request
 
 ANKI = "http://127.0.0.1:8765"
 MODEL = "Kanji Look and Learn - Kanji (VN)"
@@ -25,9 +25,9 @@ def _ak(action, **params):
     return j["result"]
 
 
-def _text(html):
-    t = re.sub(r"<br\s*/?>", " ", html or "", flags=re.I)
-    t = re.sub(r"<[^>]+>", "", t).replace("&nbsp;", " ").replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
+def _text(s):
+    t = re.sub(r"<br\s*/?>", " ", s or "", flags=re.I)
+    t = html.unescape(re.sub(r"<[^>]+>", "", t)).replace(" ", " ")
     return re.sub(r"\s+", " ", t).strip()
 
 
