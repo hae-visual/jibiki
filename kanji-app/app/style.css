@@ -314,3 +314,20 @@ main:has(#view-minna:not([hidden])) { padding: 0; }
   .write-wrap.da-hien { grid-template-columns: auto minmax(0, 1fr); }
 }
 .kbd-hint { text-align: center; margin-top: 6px; }
+
+/* ---------- Điện thoại (mở qua Tailscale, xem README) ---------- */
+@media (max-width: 600px) {
+  /* Thanh trên cùng không dính khi cuộn (đỡ mất chỗ); các tab nằm một hàng, vuốt ngang khi không đủ chỗ. */
+  header.top { position: static; }
+  .bar-top { gap: 6px 8px; padding-block: 8px 6px; }
+  .brand b { font-size: 1.25rem; }
+  .tabs { order: 9; flex: 1 0 100%; flex-wrap: nowrap; overflow-x: auto; margin: 0 -16px; padding: 0 16px; scrollbar-width: none; }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tabs a { white-space: nowrap; padding: 6px 10px; }
+  .scan-toggle, .theme-pick button { font-size: .78rem; padding: 3px 8px; }
+  .anki-pill { font-size: .72rem; padding: 3px 8px; }
+  .minna iframe { height: 100vh; height: 100dvh; }
+  /* Tên deck dài: xuống dòng thay vì bị cắt. */
+  .deck { grid-template-columns: minmax(0, 1fr) 2.6rem 2.6rem 2.8rem; gap: 6px; padding: 8px 10px; }
+  .deck .name a { white-space: normal; overflow-wrap: anywhere; }
+}
