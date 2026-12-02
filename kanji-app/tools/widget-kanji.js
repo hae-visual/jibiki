@@ -1,11 +1,14 @@
 // Widget 字引 Jibiki cho iPhone — chạy bằng app Scriptable (miễn phí trên App Store).
-// Mỗi lần làm mới hiện một chữ kanji Kanji Look and Learn đang cần ôn hoặc sắp học tới, lấy từ Anki trên máy tính
-// qua server Jibiki (/api/widget) và Tailscale. Bấm vào widget để mở thẻ của chữ đó trong Jibiki.
+// Hiện một chữ kanji Kanji Look and Learn đang cần ôn hoặc sắp học tới, mỗi chữ 15 phút. Widget tải một loạt 150 chữ
+// từ Anki trên máy tính (server Jibiki /api/widget, qua Tailscale) và lưu trên iPhone, nên máy tính tắt thì vẫn đổi
+// chữ được hơn một ngày. Bấm vào widget để mở thẻ của chữ đó trong Jibiki.
 // Cài đặt: xem phần "Widget trên iPhone" trong kanji-app/README.md.
 
 // Địa chỉ Jibiki trên máy tính. Lấy code từ trang http://<máy tính>:8780/widget.html thì server đã điền sẵn.
 const SERVER = "__JIBIKI__";
-const LAM_MOI_PHUT = 30;              // iOS tự quyết thời điểm, đây chỉ là mong muốn
+const LO = 150;            // số chữ mỗi lần tải: 150 × 15 phút ≈ 37 giờ
+const DOI_PHUT = 15;       // mỗi chữ hiện 15 phút (iOS làm mới widget khoảng 40–70 lần/ngày, nên không nên ngắn hơn)
+const TAI_LAI_PHUT = 60;   // tải lại loạt chữ tối đa mỗi giờ, để chữ đã ôn xong rời khỏi danh sách
 
 const fm = FileManager.local();
 const CACHE = fm.joinPath(fm.documentsDirectory(), "jibiki-widget.json");
@@ -19,18 +22,35 @@ const C = {
 };
 const MINCHO = size => new Font("HiraMinProN-W6", size);
 
-async function layDuLieu() {
+// Loạt chữ đã lưu trên iPhone; quá TAI_LAI_PHUT thì tải loạt mới, không tải được (máy tính tắt, Tailscale tắt…)
+// thì dùng tiếp loạt đã lưu và đánh dấu offline.
+async function layLo() {
+  let lo = null;
+  try { lo = JSON.parse(fm.readString(CACHE)); } catch (e) {}
+  if (!lo || !Array.isArray(lo.chu) || !lo.chu.length) lo = null;   // chưa có, hoặc bản widget cũ chỉ lưu một chữ
+  if (lo && Date.now() - (lo.tai_luc || 0) < TAI_LAI_PHUT * 60000) return lo;
   try {
-    const r = new Request(SERVER + "/api/widget");
-    r.timeoutInterval = 25;
+    const r = new Request(SERVER + "/api/widget?lo=" + LO);
+    r.timeoutInterval = 15;
     const d = await r.loadJSON();
-    if (!d.loi) fm.writeString(CACHE, JSON.stringify(d));
-    return d;
+    if (d.chu && d.chu.length) {
+      d.tai_luc = Date.now();
+      fm.writeString(CACHE, JSON.stringify(d));
+      return d;
+    }
+    if (!lo) return d;   // server trả lỗi (Anki chưa có chữ nào…)
   } catch (e) {
-    // Máy tính tắt, Tailscale tắt…: hiện chữ lần trước.
-    if (fm.fileExists(CACHE)) return { ...JSON.parse(fm.readString(CACHE)), offline: true };
-    return { loi: "Không kết nối được máy tính. Bật Tailscale và kiểm tra máy tính đang chạy." };
+    if (!lo) return { loi: "Không kết nối được máy tính. Bật Tailscale và kiểm tra máy tính đang chạy." };
   }
+  return { ...lo, offline: true };
+}
+
+// Chữ của khung 15 phút hiện tại: theo giờ, không theo số lần iOS làm mới, nên lần làm mới nào trong cùng khung
+// cũng ra cùng một chữ, và các chữ lần lượt hiện hết trước khi lặp lại.
+function chuHienTai(lo) {
+  const khung = Math.floor(Date.now() / (DOI_PHUT * 60000));
+  return { ...lo.chu[khung % lo.chu.length], so_on: lo.so_on, so_moi: lo.so_moi, cu: lo.cu, offline: lo.offline,
+           cap_nhat: lo.cap_nhat, het_khung: new Date((khung + 1) * DOI_PHUT * 60000) };
 }
 
 function them(stack, text, font, color, opts = {}) {
@@ -43,7 +63,7 @@ function them(stack, text, font, color, opts = {}) {
   return t;
 }
 const nhan = d => (d.loai === "on" ? "CẦN ÔN" : "SẮP HỌC");
-const ghiChu = d => d.offline ? "Chưa kết nối · chữ lần trước" : d.cu ? "Anki đang đóng · danh sách cũ" : "";
+const ghiChu = d => d.offline ? `Chưa kết nối · chữ đã lưu lúc ${d.cap_nhat}` : d.cu ? "Anki đang đóng · danh sách cũ" : "";
 
 function wNho(w, d) {
   const top = w.addStack();
@@ -105,23 +125,25 @@ function wKhoaManHinh(w, d, loai) {
   them(row, d.kanji, MINCHO(34), Color.white());
   row.addSpacer(8);
   const col = row.addStack(); col.layoutVertically();
-  them(col, d.hv, Font.boldSystemFont(14), Color.white(), { lines: 1, scale: 0.6 });
+  them(col, d.hv + (d.offline ? " ·cũ" : ""), Font.boldSystemFont(14), Color.white(), { lines: 1, scale: 0.6 });
   them(col, d.nghia, Font.systemFont(12), Color.white(), { lines: 2, scale: 0.7 });
 }
 
 async function taoWidget(loai) {
-  const d = await layDuLieu();
+  const lo = await layLo();
   const w = new ListWidget();
   const khoa = loai && loai.startsWith("accessory");
   if (!khoa) { w.backgroundColor = C.nen; w.setPadding(14, 16, 14, 16); }
-  w.refreshAfterDate = new Date(Date.now() + LAM_MOI_PHUT * 60 * 1000);
-  if (d.loi) {
+  if (lo.loi) {
+    w.refreshAfterDate = new Date(Date.now() + DOI_PHUT * 60000);
     them(w, "字引", MINCHO(18), khoa ? Color.white() : C.ai);
     w.addSpacer(4);
-    them(w, d.loi, Font.systemFont(12), khoa ? Color.white() : C.mo, { lines: 4, scale: 0.7 });
+    them(w, lo.loi, Font.systemFont(12), khoa ? Color.white() : C.mo, { lines: 4, scale: 0.7 });
     w.url = SERVER + "/";
     return w;
   }
+  const d = chuHienTai(lo);
+  w.refreshAfterDate = d.het_khung;   // xin iOS làm mới đúng lúc sang khung 15 phút kế tiếp
   w.url = SERVER + "/#lookup/" + encodeURIComponent(d.kanji);
   if (khoa) wKhoaManHinh(w, d, loai);
   else if (loai === "small") wNho(w, d);

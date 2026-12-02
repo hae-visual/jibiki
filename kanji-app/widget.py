@@ -1,5 +1,9 @@
-"""Dữ liệu cho widget iPhone (Scriptable, xem tools/widget-kanji.js): mỗi lần hỏi trả về một chữ kanji
-Kanji Look and Learn đang cần ôn (đến hạn hoặc đang học) hoặc sắp học tới (thẻ mới kế tiếp).
+"""Dữ liệu cho widget iPhone (Scriptable, xem tools/widget-kanji.js): chữ kanji Kanji Look and Learn đang cần ôn
+(đến hạn hoặc đang học) hoặc sắp học tới (thẻ mới kế tiếp).
+
+- lo(): một loạt ~150 chữ (cần ôn và sắp học xen kẽ) để widget lưu trên iPhone và tự đổi chữ mỗi 15 phút, đủ hơn
+  một ngày kể cả khi máy tính tắt. Thứ tự cố định trong ngày để hai lần tải cùng ngày không đảo chữ đang hiện.
+- mot_chu(): một chữ ngẫu nhiên (bản widget cũ).
 
 Danh sách chữ lấy từ Anki qua AnkiConnect, làm mới tối đa mỗi 20 phút (đọc ~900 thẻ mất vài giây), và lưu một bản
 vào _build/widget.json để Anki đóng thì widget vẫn có chữ (đánh dấu là dữ liệu cũ)."""
@@ -7,7 +11,7 @@ import html, json, os, random, re, threading, time, urllib.request
 
 ANKI = "http://127.0.0.1:8765"
 MODEL = "Kanji Look and Learn - Kanji (VN)"
-SAP_HOC = 40          # số thẻ mới kế tiếp được chọn ngẫu nhiên
+SAP_HOC = 120         # số chữ mới kế tiếp (theo thứ tự sách) được đưa vào widget
 LAM_MOI = 20 * 60     # giây
 HERE = os.path.dirname(os.path.abspath(__file__))
 CACHE = os.path.join(HERE, "_build", "widget.json")
@@ -69,9 +73,8 @@ def _doc_cache():
         return None
 
 
-def mot_chu():
-    """Trả về dict cho widget: chữ được chọn, loại ("on": cần ôn / "moi": sắp học), số chữ còn lại, và "cu": True
-    nếu không hỏi được Anki nên dùng danh sách đã lưu lần trước."""
+def _danh_sach():
+    """(dữ liệu, cu): danh sách chữ, làm mới từ Anki nếu đã quá LAM_MOI; cu=True khi Anki không trả lời."""
     global _data
     cu = False
     with _lock:
@@ -85,12 +88,39 @@ def mot_chu():
                 cu = True
                 if not _data["on"] and not _data["moi"]:
                     _data = _doc_cache() or _data
-        d = _data
+        return _data, cu
+
+
+def _them_thong_tin(d, cu):
+    return {"so_on": d["so_on"], "so_moi": d["so_moi"], "cu": cu,
+            "cap_nhat": time.strftime("%H:%M %d/%m", time.localtime(d["luc"]))}
+
+
+def lo(n=150):
+    """Một loạt tối đa n chữ: cần ôn và sắp học xen kẽ (nhóm nào hết thì lấy tiếp nhóm kia), mỗi chữ có "loai"."""
+    d, cu = _danh_sach()
+    rng = random.Random(time.strftime("%Y-%m-%d"))  # cùng ngày, cùng danh sách thì cùng thứ tự
+    on = [{**x, "loai": "on"} for x in d["on"]]
+    moi = [{**x, "loai": "moi"} for x in d["moi"]]
+    rng.shuffle(on)
+    rng.shuffle(moi)
+    chu = []
+    while len(chu) < n and (on or moi):
+        for nhom in (on, moi):
+            if nhom and len(chu) < n:
+                chu.append(nhom.pop())
+    if not chu:
+        return {"loi": "Chưa có chữ nào: mở Anki trên máy tính rồi thử lại."}
+    return {"chu": chu, **_them_thong_tin(d, cu)}
+
+
+def mot_chu():
+    """Một chữ ngẫu nhiên, loại "on" (cần ôn) hoặc "moi" (sắp học); dùng cho bản widget cũ."""
+    d, cu = _danh_sach()
     # Nửa số lần lấy chữ cần ôn, nửa còn lại lấy chữ sắp học; nhóm nào trống thì lấy nhóm kia.
     loai = random.choice(["on", "moi"])
     if not d[loai]:
         loai = "moi" if loai == "on" else "on"
     if not d[loai]:
         return {"loi": "Chưa có chữ nào: mở Anki trên máy tính rồi thử lại."}
-    return {**random.choice(d[loai]), "loai": loai, "so_on": d["so_on"], "so_moi": d["so_moi"], "cu": cu,
-            "cap_nhat": time.strftime("%H:%M %d/%m", time.localtime(d["luc"]))}
+    return {**random.choice(d[loai]), "loai": loai, **_them_thong_tin(d, cu)}

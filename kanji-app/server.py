@@ -8,7 +8,7 @@
 - /api/dong-gop (POST): ghi một dòng vào repo nhật ký học (nhat-ky/), commit và push để tích một ô contribution trên GitHub
 - /api/cham-ngu-phap (POST): gửi ảnh bài dịch viết tay của đề ngữ pháp Minna cho Claude chấm (cần ANTHROPIC_API_KEY)
 - /api/anki (POST): chuyển lệnh của app tới AnkiConnect trên máy, để cả điện thoại cũng học được với Anki
-- /api/widget: một chữ kanji cần ôn hoặc sắp học, cho widget iPhone (widget.py); /widget-kanji.js: code widget
+- /api/widget?lo=150: một loạt chữ kanji cần ôn và sắp học cho widget iPhone (widget.py); /widget-kanji.js: code widget
 Server nhận kết nối từ chính máy và từ các thiết bị trong mạng Tailscale của bạn (địa chỉ 100.64.0.0/10),
 không nhận từ mạng Wi-Fi/LAN. Chạy với --local-only để chỉ nhận từ chính máy.
 Cách dùng: py server.py   (hoặc bấm đúp start.bat)
@@ -291,7 +291,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self.send_body(200, code, "text/plain; charset=utf-8")
         if path == "/api/widget":
             import widget
-            return self.send_body(200, json.dumps(widget.mot_chu(), ensure_ascii=False), "application/json; charset=utf-8")
+            q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            kq = widget.lo(min(300, int(q["lo"][0]))) if q.get("lo", [""])[0].isdigit() else widget.mot_chu()
+            return self.send_body(200, json.dumps(kq, ensure_ascii=False), "application/json; charset=utf-8")
         if path.startswith("/api/notes"):
             return self.notes_get(path)
         if path.startswith("/media/"):
