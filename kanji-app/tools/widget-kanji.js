@@ -1,13 +1,13 @@
 // Widget 字引 Jibiki cho iPhone — chạy bằng app Scriptable (miễn phí trên App Store).
-// Hiện một chữ kanji Kanji Look and Learn đang cần ôn hoặc sắp học tới, mỗi chữ 15 phút. Widget tải một loạt 150 chữ
+// Hiện một chữ kanji Kanji Look and Learn đang cần ôn hoặc sắp học tới, mỗi chữ một tiếng (24 chữ/ngày). Widget tải một loạt 72 chữ
 // từ Anki trên máy tính (server Jibiki /api/widget, qua Tailscale) và lưu trên iPhone, nên máy tính tắt thì vẫn đổi
-// chữ được hơn một ngày. Bấm vào widget để mở thẻ của chữ đó trong Jibiki.
+// chữ được khoảng ba ngày. Bấm vào widget để mở thẻ của chữ đó trong Jibiki.
 // Cài đặt: xem phần "Widget trên iPhone" trong kanji-app/README.md.
 
 // Địa chỉ Jibiki trên máy tính. Lấy code từ trang http://<máy tính>:8780/widget.html thì server đã điền sẵn.
 const SERVER = "__JIBIKI__";
-const LO = 150;            // số chữ mỗi lần tải: 150 × 15 phút ≈ 37 giờ
-const DOI_PHUT = 15;       // mỗi chữ hiện 15 phút (iOS làm mới widget khoảng 40–70 lần/ngày, nên không nên ngắn hơn)
+const LO = 72;             // số chữ mỗi lần tải: 72 × 1 tiếng = 3 ngày
+const DOI_PHUT = 60;       // mỗi chữ hiện một tiếng (24 chữ/ngày); đổi số này nếu muốn nhanh hoặc chậm hơn
 const TAI_LAI_PHUT = 60;   // tải lại loạt chữ tối đa mỗi giờ, để chữ đã ôn xong rời khỏi danh sách
 
 const fm = FileManager.local();
@@ -45,7 +45,7 @@ async function layLo() {
   return { ...lo, offline: true };
 }
 
-// Chữ của khung 15 phút hiện tại: theo giờ, không theo số lần iOS làm mới, nên lần làm mới nào trong cùng khung
+// Chữ của khung DOI_PHUT phút hiện tại: theo giờ, không theo số lần iOS làm mới, nên lần làm mới nào trong cùng khung
 // cũng ra cùng một chữ, và các chữ lần lượt hiện hết trước khi lặp lại.
 function chuHienTai(lo) {
   const khung = Math.floor(Date.now() / (DOI_PHUT * 60000));
@@ -135,7 +135,7 @@ async function taoWidget(loai) {
   const khoa = loai && loai.startsWith("accessory");
   if (!khoa) { w.backgroundColor = C.nen; w.setPadding(14, 16, 14, 16); }
   if (lo.loi) {
-    w.refreshAfterDate = new Date(Date.now() + DOI_PHUT * 60000);
+    w.refreshAfterDate = new Date(Date.now() + 15 * 60000);   // chưa có chữ nào: thử lại sớm
     them(w, "字引", MINCHO(18), khoa ? Color.white() : C.ai);
     w.addSpacer(4);
     them(w, lo.loi, Font.systemFont(12), khoa ? Color.white() : C.mo, { lines: 4, scale: 0.7 });
@@ -143,7 +143,7 @@ async function taoWidget(loai) {
     return w;
   }
   const d = chuHienTai(lo);
-  w.refreshAfterDate = d.het_khung;   // xin iOS làm mới đúng lúc sang khung 15 phút kế tiếp
+  w.refreshAfterDate = d.het_khung;   // xin iOS làm mới đúng lúc sang khung kế tiếp
   w.url = SERVER + "/#lookup/" + encodeURIComponent(d.kanji);
   if (khoa) wKhoaManHinh(w, d, loai);
   else if (loai === "small") wNho(w, d);

@@ -25,13 +25,13 @@ Run `server.py --local-only` to accept connections from this computer only.
 
 ### Kanji widget
 
-iPhone widgets only come from App Store apps, so the widget runs in [Scriptable](https://scriptable.app) (free). It shows one Kanji Look and Learn character that is due for review or coming up next among your new cards, with its Sino-Vietnamese reading, meaning, readings and mnemonic. Tapping it opens that character's card in Jibiki. Each character stays for a 15-minute slot, so the widget shows 96 characters a day. The slot is set by the clock rather than by each refresh, so iOS can refresh as often as it likes without skipping or repeating a character.
+iPhone widgets only come from App Store apps, so the widget runs in [Scriptable](https://scriptable.app) (free). It shows one Kanji Look and Learn character that is due for review or coming up next among your new cards, with its Sino-Vietnamese reading, meaning, readings and mnemonic. Tapping it opens that character's card in Jibiki. Each character stays for one hour (24 a day; `DOI_PHUT` in the script changes it). The slot is set by the clock rather than by each refresh, so iOS can refresh as often as it likes without skipping or repeating a character.
 
 1. On the iPhone, open `http://<computer>:8780/widget.html` and tap "Sao chép code". The server fills in the address the phone used, in the code from [`tools/widget-kanji.js`](tools/widget-kanji.js).
 2. In Scriptable, tap ＋, paste, and name the script `Jibiki`.
 3. Add a Scriptable widget (small, medium, large or lock screen) and choose the `Jibiki` script in its settings.
 
-The widget downloads a batch of 150 characters from `/api/widget?lo=150` (`widget.py`) at most once an hour and saves it on the iPhone. A batch alternates due or learning characters with the next 120 new ones in book order, and its order stays the same all day. 150 slots last about 37 hours, so the widget keeps changing characters while the computer is off, with a note ("·cũ" on the lock screen) that it is using the saved batch. The server reads the lists from Anki at most every 20 minutes and keeps a copy in `_build/widget.json`, so it still answers while Anki is closed.
+The widget downloads a batch of 72 characters from `/api/widget?lo=72` (`widget.py`) at most once an hour and saves it on the iPhone. A batch alternates due or learning characters with the next 120 new ones in book order, and its order stays the same all day. 72 one-hour slots last three days, so the widget keeps changing characters while the computer is off, with a note ("·cũ" on the lock screen) that it is using the saved batch. The server reads the lists from Anki at most every 20 minutes and keeps a copy in `_build/widget.json`, so it still answers while Anki is closed.
 
 ## Grammar tests: grading handwritten answers
 

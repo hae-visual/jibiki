@@ -1,8 +1,8 @@
 """Dữ liệu cho widget iPhone (Scriptable, xem tools/widget-kanji.js): chữ kanji Kanji Look and Learn đang cần ôn
 (đến hạn hoặc đang học) hoặc sắp học tới (thẻ mới kế tiếp).
 
-- lo(): một loạt ~150 chữ (cần ôn và sắp học xen kẽ) để widget lưu trên iPhone và tự đổi chữ mỗi 15 phút, đủ hơn
-  một ngày kể cả khi máy tính tắt. Thứ tự cố định trong ngày để hai lần tải cùng ngày không đảo chữ đang hiện.
+- lo(): một loạt chữ (widget lấy 72) (cần ôn và sắp học xen kẽ) để widget lưu trên iPhone và tự đổi chữ mỗi tiếng, đủ ba ngày
+  kể cả khi máy tính tắt. Thứ tự cố định trong ngày để hai lần tải cùng ngày không đảo chữ đang hiện.
 - mot_chu(): một chữ ngẫu nhiên (bản widget cũ).
 
 Danh sách chữ lấy từ Anki qua AnkiConnect, làm mới tối đa mỗi 20 phút (đọc ~900 thẻ mất vài giây), và lưu một bản
