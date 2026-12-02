@@ -43,10 +43,17 @@
     let ok = false;
     try { await navigator.clipboard.writeText(ta.value); ok = true; } catch (e) {}
     if (!ok) {  // trang http (không phải https) trên iPhone không có navigator.clipboard
-      ta.focus(); ta.setSelectionRange(0, ta.value.length);
+      // iOS không chọn được chữ trong ô readonly: tạm bỏ readonly, chọn hết rồi sao chép.
+      ta.readOnly = false;
+      ta.focus();
+      const r = document.createRange(); r.selectNodeContents(ta);
+      const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
+      ta.setSelectionRange(0, ta.value.length);
       try { ok = document.execCommand("copy"); } catch (e) {}
+      ta.readOnly = true; ta.blur();
     }
-    msg.textContent = ok ? "Đã sao chép. Mở Scriptable và dán vào." : "Chưa sao chép được: nhấn giữ trong ô code → Chọn tất cả → Sao chép.";
+    const dong = ta.value.split("\n").length;
+    msg.textContent = ok ? `Đã sao chép ${dong} dòng code. Mở Scriptable và dán vào.` : "Chưa sao chép được: nhấn giữ trong ô code → Chọn tất cả → Sao chép.";
     msg.className = ok ? "msg" : "msg bad";
   });
 </script>
