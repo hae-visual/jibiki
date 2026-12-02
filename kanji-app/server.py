@@ -7,9 +7,12 @@
 - /api/notes: ghi chú theo ngày, mỗi ngày một file notes/YYYY-MM-DD.md (chỉ trên máy, không đưa lên repo)
 - /api/dong-gop (POST): ghi một dòng vào repo nhật ký học (nhat-ky/), commit và push để tích một ô contribution trên GitHub
 - /api/cham-ngu-phap (POST): gửi ảnh bài dịch viết tay của đề ngữ pháp Minna cho Claude chấm (cần ANTHROPIC_API_KEY)
+- /api/anki (POST): chuyển lệnh của app tới AnkiConnect trên máy, để cả điện thoại cũng học được với Anki
+Server nhận kết nối từ chính máy và từ các thiết bị trong mạng Tailscale của bạn (địa chỉ 100.64.0.0/10),
+không nhận từ mạng Wi-Fi/LAN. Chạy với --local-only để chỉ nhận từ chính máy.
 Cách dùng: py server.py   (hoặc bấm đúp start.bat)
 """
-import datetime, http.server, json, os, re, socket, socketserver, subprocess, sys, threading
+import datetime, http.server, ipaddress, json, os, re, socket, socketserver, subprocess, sys, threading
 import urllib.parse, urllib.request, webbrowser
 
 for _s in (sys.stdout, sys.stderr):
@@ -42,6 +45,43 @@ DAY = re.compile(r"^/api/notes/(\d{4}-\d{2}-\d{2})$")
 CACHE = {}  # câu đã dịch trong phiên chạy server
 LOG = os.environ.get("JIBIKI_LOG") or os.path.join(HERE, "nhat-ky")  # bản clone của repo nhật ký học
 LOG_LOCK = threading.Lock()
+TAILSCALE = ipaddress.ip_network("100.64.0.0/10")  # mọi máy trong mạng Tailscale có địa chỉ trong dải này
+LOCAL_ONLY = "--local-only" in sys.argv
+ANKI = "http://127.0.0.1:8765"
+
+
+def ip_ok(addr):
+    """Máy gửi yêu cầu: chính máy này, hoặc (nếu không --local-only) một thiết bị trong mạng Tailscale."""
+    try:
+        ip = ipaddress.ip_address(addr)
+    except ValueError:
+        return False
+    if getattr(ip, "ipv4_mapped", None):
+        ip = ip.ipv4_mapped
+    return ip.is_loopback or (not LOCAL_ONLY and ip in TAILSCALE)
+
+
+def host_ok(host):
+    """Tên trong header Host phải là tên của chính máy này (chặn DNS rebinding: trang lạ trỏ tên miền của nó về
+    máy bạn). Nhận localhost, địa chỉ IP loopback/Tailscale, tên MagicDNS (*.ts.net) và tên máy không có dấu chấm."""
+    h = (host or "").strip().lower()
+    h = h[1:].split("]")[0] if h.startswith("[") else h.rsplit(":", 1)[0] if h.count(":") == 1 else h
+    if not h:
+        return False
+    try:
+        ipaddress.ip_address(h)
+        return ip_ok(h)
+    except ValueError:
+        return h == "localhost" or h.endswith(".ts.net") or "." not in h
+
+
+def tailscale_urls():
+    """Địa chỉ Tailscale của máy này (để in ra khi chạy), nếu Tailscale đang bật."""
+    try:
+        ips = {a[4][0] for a in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET)}
+    except OSError:
+        return []
+    return [f"http://{ip}:{PORT}/" for ip in sorted(ips) if ipaddress.ip_address(ip) in TAILSCALE]
 
 
 def git(*args):
@@ -79,6 +119,44 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *a, **kw):
         super().__init__(*a, directory=APP, **kw)
 
+    def parse_request(self):
+        if not super().parse_request():
+            return False
+        if not ip_ok(self.client_address[0]) or not host_ok(self.headers.get("Host")):
+            self.send_error(403)
+            return False
+        return True
+
+    def same_origin(self, json_only=True):
+        """Yêu cầu ghi dữ liệu chỉ nhận từ chính app: Origin (nếu có) trùng với địa chỉ đang mở app, và (với API
+        JSON) Content-Type application/json — trang web khác gửi kiểu này phải hỏi CORS trước và bị chặn."""
+        origin = self.headers.get("Origin")
+        if origin and origin != "http://" + (self.headers.get("Host") or ""):
+            return False
+        return not json_only or (self.headers.get("Content-Type") or "").startswith("application/json")
+
+    def anki(self):
+        """Chuyển nguyên lệnh {"action", "version", "params"} tới AnkiConnect rồi trả kết quả về. AnkiConnect chỉ
+        nghe trên chính máy, nên điện thoại (qua Tailscale) học Anki thông qua đường này."""
+        if not self.same_origin():
+            return self.send_error(403)
+        length = int(self.headers.get("Content-Length") or 0)
+        if not length or length > 50_000_000:
+            return self.send_error(413 if length else 400)
+        body = self.rfile.read(length)
+        try:
+            req = urllib.request.Request(ANKI, body, {"Content-Type": "application/json"})
+            with urllib.request.urlopen(req, timeout=300) as r:
+                data = r.read()
+        except Exception:  # Anki chưa mở
+            return self.send_body(502, json.dumps({"result": None, "error": "Anki chưa mở"}, ensure_ascii=False),
+                                  "application/json; charset=utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
     def send_body(self, code, body, ctype):
         data = body.encode("utf-8")
         self.send_response(code)
@@ -107,6 +185,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     def do_POST(self):
         """/api/viet: nhận diện chữ viết tay qua Google Input Tools. Body: {"ink": [[[x…], [y…], [t…]], …]}
         (toạ độ trên khung 300×300, t là mili giây từ lúc đặt bút nét đầu). Trả về danh sách chữ gợi ý."""
+        if urllib.parse.urlparse(self.path).path == "/api/anki":
+            return self.anki()
         if urllib.parse.urlparse(self.path).path == "/api/dong-gop":
             return self.dong_gop()
         if urllib.parse.urlparse(self.path).path == "/api/cham-ngu-phap":
@@ -133,10 +213,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     def dong_gop(self):
         """Body JSON {"text": "...", "once": true}. Chỉ nhận từ chính app: bắt buộc Content-Type application/json
-        (trang web khác gửi kiểu này phải hỏi CORS trước và bị chặn) và Origin, nếu có, là localhost:8780."""
-        origin = self.headers.get("Origin")
-        if not (self.headers.get("Content-Type") or "").startswith("application/json") or \
-                (origin and origin not in (f"http://localhost:{PORT}", f"http://127.0.0.1:{PORT}")):
+        (trang web khác gửi kiểu này phải hỏi CORS trước và bị chặn) và Origin, nếu có, là chính app."""
+        if not self.same_origin():
             return self.send_error(403)
         length = int(self.headers.get("Content-Length") or 0)
         try:
@@ -152,9 +230,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     def cham_ngu_phap(self):
         """Body JSON {"cap": "n4"|"n5", "items": [...], "images": ["data:image/jpeg;base64,..."]}: Claude đọc ảnh bài
         dịch viết tay và chấm từng câu (xem cham_ngu_phap.py). Chỉ nhận từ chính app, như /api/dong-gop."""
-        origin = self.headers.get("Origin")
-        if not (self.headers.get("Content-Type") or "").startswith("application/json") or \
-                (origin and origin not in (f"http://localhost:{PORT}", f"http://127.0.0.1:{PORT}")):
+        if not self.same_origin():
             return self.send_error(403)
         length = int(self.headers.get("Content-Length") or 0)
         if not length or length > 30_000_000:
@@ -173,6 +249,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         # Chỉ nhận PUT từ chính app (trình duyệt chặn PUT khác nguồn vì server không trả CORS).
         m = DAY.match(urllib.parse.urlparse(self.path).path)
         length = int(self.headers.get("Content-Length") or 0)
+        if not self.same_origin(json_only=False):
+            return self.send_error(403)
         if not m or length > 2_000_000:
             return self.send_error(400)
         text = self.rfile.read(length).decode("utf-8")
@@ -242,7 +320,8 @@ class Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
 
 
 # Trang Minna mở riêng (không qua khung của app) cũng cần biết là UTF-8.
-Handler.extensions_map.update({".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mp3": "audio/mpeg"})
+Handler.extensions_map.update({".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mp3": "audio/mpeg",
+                              ".webmanifest": "application/manifest+json"})
 
 if __name__ == "__main__":
     url = f"http://localhost:{PORT}/"
@@ -254,8 +333,10 @@ if __name__ == "__main__":
             if "--no-browser" not in sys.argv:
                 webbrowser.open(url)
             sys.exit(0)
-    with Server(("127.0.0.1", PORT), Handler) as httpd:
+    with Server(("127.0.0.1" if LOCAL_ONLY else "0.0.0.0", PORT), Handler) as httpd:
         print(f"字引 Jibiki đang chạy tại {url}")
+        for u in ([] if LOCAL_ONLY else tailscale_urls()):
+            print(f"Trên điện thoại (Tailscale): {u}")
         print("Âm thanh Anki:", MEDIA or "không tìm thấy thư mục collection.media")
         print("Nhấn Ctrl+C để dừng.")
         if "--no-browser" not in sys.argv:

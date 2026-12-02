@@ -10,6 +10,19 @@ A local app for looking up kanji by handwriting, viewing cards in the style of K
 
 Lookup and the Minna tests work while Anki is closed. Studying cards, the review schedule and editing mnemonics need Anki to be open.
 
+## Using it on an iPhone (or any phone)
+
+The phone opens the app from your computer over [Tailscale](https://tailscale.com), a free private network between your own devices. It works at home or away, on Wi-Fi or mobile data. Nobody outside your Tailscale account can reach it, and the server refuses connections from the local Wi-Fi network.
+
+1. Install Tailscale on the computer and on the iPhone (App Store), and sign in to the same account on both.
+2. Restart the server (`start.bat`, or the startup shortcut). The console shows the address for the phone, such as `http://100.x.y.z:8780/`. The Tailscale app also shows the computer's address, or you can use its MagicDNS name (`http://<computer-name>:8780/`).
+3. The first time, Windows asks whether Python may accept connections: allow it on **private networks**. Tailscale marks its own network as private.
+4. On the iPhone, open that address in Safari, then tap Share → **Add to Home Screen**. The app then opens full screen, with its own icon.
+
+Everything works the same as on the computer: handwriting lookup with your finger, the Minna tests (part 3 can take the photo straight from the camera), notes, text scan (press and hold to select) and studying with Anki. The app sends Anki commands through the server's `/api/anki`, so Anki on the computer does the studying. The computer has to be on, with the server running, and Anki open for studying.
+
+Run `server.py --local-only` to accept connections from this computer only.
+
 ## Grammar tests: grading handwritten answers
 
 The translation part of each Minna grammar test is written on paper, photographed and uploaded. The server sends the photos and the questions to Claude (`cham_ngu_phap.py`, model Claude Opus 5.5), which reads each numbered answer, marks it right, nearly right or wrong, explains the mistake in Vietnamese and gives a corrected sentence. This needs:
@@ -58,7 +71,7 @@ Anki is the only place data is kept. The app has no card database of its own:
 - Editing "Cách nhớ" (mnemonic) on a kanji card writes directly to the Anki note. Edits made in Anki appear the next time you open the card in the app.
 - The "Đồng bộ AnkiWeb" button runs Anki's sync so your changes reach your phone.
 
-AnkiConnect only accepts requests from `http://localhost:8780` (the add-on's `webCorsOriginList` setting).
+The app reaches AnkiConnect through the server (`/api/anki`), which forwards each command to `127.0.0.1:8765`. AnkiConnect itself stays reachable only from this computer.
 
 ## Updating the lookup data
 

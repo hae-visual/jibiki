@@ -28,7 +28,8 @@
     async call(action, params = {}) {
       // Anki đang làm việc khác (lưu, vẽ lại danh sách deck…) thì từ chối lệnh, chưa làm gì: chờ một chút rồi gửi lại.
       for (let i = 0; ; i++) {
-        const r = await fetch("http://127.0.0.1:8765", { method: "POST", body: JSON.stringify({ action, version: 6, params }) });
+        // Qua server (/api/anki) chứ không gọi thẳng AnkiConnect, để điện thoại mở app qua Tailscale cũng học được.
+        const r = await fetch("/api/anki", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, version: 6, params }) });
         const j = await r.json();
         if (j.error && /operation is active/i.test(j.error) && i < 10) { await new Promise(ok => setTimeout(ok, 200)); continue; }
         if (j.error) throw new Error(j.error);
@@ -1025,6 +1026,7 @@
     if (a && /INPUT|TEXTAREA/.test(a.tagName)) return;
     const sel = doc.getSelection(), t = (sel ? sel.toString() : "").replace(/\s+/g, "").slice(0, 300);
     if (!t || !hasJa(t) || !sel.rangeCount) return;
+    if (!pop.hidden && popText === t) return;  // cùng vùng chọn đã đang hiện (touchend và selectionchange cùng gọi)
     const html = scanHtml(t);
     if (!html) return;
     const r = sel.getRangeAt(0).getBoundingClientRect(), off = frame ? frame.getBoundingClientRect() : { left: 0, top: 0 };
@@ -1046,6 +1048,12 @@
     const later = () => setTimeout(() => scanFrom(doc, frame), 10);
     doc.addEventListener("mouseup", later);
     doc.addEventListener("touchend", later);
+    // iPhone/iPad: chữ được chọn bằng cách nhấn giữ rồi kéo hai tay cầm, lúc đó không có touchend trên trang;
+    // nên đợi vùng chọn đứng yên một lúc rồi mới quét.
+    if (matchMedia("(pointer: coarse)").matches) {
+      let t = 0;
+      doc.addEventListener("selectionchange", () => { clearTimeout(t); t = setTimeout(() => scanFrom(doc, frame), 450); });
+    }
     doc.addEventListener("mousedown", e => { if (!pop.contains(e.target)) hidePop(); });
     doc.addEventListener("keydown", e => { if (e.key === "Escape") hidePop(); });
     doc.addEventListener("scroll", hidePop, { passive: true });
