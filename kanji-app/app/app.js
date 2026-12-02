@@ -493,6 +493,11 @@
   function playBtn(f) {
     return f ? `<button class="tk-play" title="Nghe" onclick="new Audio('/media/'+encodeURIComponent(${JSON.stringify(f).replace(/"/g, "&quot;")})).play()">▶</button>` : "";
   }
+  // Thẻ từ ghép và câu Workbook (Kanji Look and Learn) dùng chữ 16–56px, trông nhỏ trong khung thẻ rộng của app:
+  // phóng to cả thẻ (chỉ trong Jibiki, mẫu thẻ trong Anki giữ nguyên). Khung hẹp như điện thoại thì phóng ít hơn.
+  const PHONG_TO = /^Kanji Look and Learn - (Từ ghép|Ứng dụng câu)/;
+  const phongTo = model => PHONG_TO.test(model || "")
+    ? " /*tk-to*/ body{zoom:1.15} @media (min-width: 700px){body{zoom:1.6}}" : "";
   function cardDoc(html, css, ord, av) {
     const body = html
       .replace(/\[anki:play:(q|a):(\d+)\]/g, (_, side, n) => playBtn(((av || {})[side] || [])[+n]))
@@ -789,6 +794,7 @@
     const names = Object.keys(await templatesOf(c.modelName));
     const ord = Math.max(0, names.indexOf(c.template));
     if (c.css === undefined) { const [ci] = await anki.call("cardsInfo", { cards: [c.cardId] }); c.css = ci ? ci.css : ""; }
+    if (!c.css.includes("/*tk-to*/")) c.css += phongTo(c.modelName);
     s.cur = c; s.ord = ord; s.shown = false;
     try { s.av = await avLists(c, ord); } catch (e) { s.av = null; }
     s.kanji = hocNguoc ? kanjiOf(c) : null;
