@@ -27,8 +27,8 @@ def _ak(action, **params):
 
 def _text(s):
     t = re.sub(r"<br\s*/?>", " ", s or "", flags=re.I)
-    t = html.unescape(re.sub(r"<[^>]+>", "", t)).replace(" ", " ")
-    return re.sub(r"\s+", " ", t).strip()
+    t = html.unescape(re.sub(r"<[^>]+>", "", t))
+    return re.sub(r"\s+", " ", t).strip()  # \s gồm cả khoảng trắng không ngắt (&nbsp;)
 
 
 def _chu(card):
